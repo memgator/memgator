@@ -19,6 +19,31 @@ The private SaaS GUI lives in a separate repo (`memgator-premium`) and must
 
 ---
 
+## Workspace Layout (Sibling Repos)
+
+This repository is one of three living side-by-side in a developer workspace:
+
+```
+~/mg/                          (or wherever the human keeps them)
+├── memgator/                  ← YOU ARE HERE — public, open-source core
+├── memgator-internal/         ← private — planning, .kiro, specs drafts, skills
+└── memgator-premium/          ← private — SaaS GUI on top of the core
+```
+
+The three repos are **independent Git repositories**. They are not submodules,
+not workspaces, and not linked at the build level. Code in this repo must
+never `use` or `import` anything from the sibling repos.
+
+**Access from this repo to siblings**: AI agents running inside `memgator/`
+should assume they have access only to files under `memgator/`. References
+in this document to `../memgator-internal/...` are for the human reader's
+benefit, so they can locate context that lives outside this repo. If an
+agent genuinely needs content from a sibling repo (e.g. a skill, a draft
+spec), it should ask the human to either invoke it from the parent directory
+or paste the relevant content into the conversation.
+
+---
+
 ## Repository Layout
 
 ```
@@ -32,7 +57,7 @@ memgator/
 │   ├── adapters/openclaw/  # Adapter for the OpenClaw agent client
 │   └── docker/             # Dockerfile.dev for the sandbox image
 ├── specs/                  # PUBLIC specs only
-│   ├── architecture/adr/   # Architecture Decision Records
+│   ├── architecture/adr/   # Architecture Decision Records (the public subset)
 │   ├── contracts/          # OpenAPI, AsyncAPI, JSON Schema (source of truth)
 │   └── policies/           # Cedar + JDM reference policies (skeletons only)
 └── tests/
@@ -41,8 +66,9 @@ memgator/
     └── integration/
 ```
 
-Internal planning, sprint specs (`.kiro`), and product vision live in a
-separate **private** repo (`memgator-internal`) and are not synced here.
+The full set of ADRs, sprint specs (`.kiro`), product vision, and backlog
+live in `../memgator-internal/` and are not synced here. Only ADRs explicitly
+flagged `Visibility: public-ready` are mirrored into `specs/architecture/adr/`.
 
 ---
 
@@ -57,15 +83,16 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt   --all -- --check
 ```
 
-For the Docker sandbox used by AI coding agents:
+For the Docker sandbox used by AI coding agents (script lives in
+`../memgator-internal/scripts/sandbox-coder.sh`, not in this repo):
 
 ```bash
-./scripts/sandbox-coder.sh   # (lives in memgator-internal)
+../memgator-internal/scripts/sandbox-coder.sh
 ```
 
 Fitness functions (architectural guards) live under `tests/fitness/` and must
 pass in CI before merge. They cover: hot-path latency budgets, module cycle
-detection, audit-log coverage, Cedar violation rate.
+detection, audit-log coverage, Cedar violation rate, no-vendor-in-domain.
 
 ---
 
@@ -78,7 +105,7 @@ detection, audit-log coverage, Cedar violation rate.
 - **External dependencies**: every third-party SDK (Cedar, Zen Engine, vector
   DB clients, identity providers) sits behind an anticorruption layer in
   `rust/core/memgator/src/infrastructure/`. Business logic never imports a
-  vendor SDK directly.
+  vendor SDK directly. See ADR on anticorruption layers.
 - **Contracts are source of truth**: `specs/contracts/memgator-api.yaml`,
   `memgator-events.async.yaml`, and `memory-schema.json` are authoritative.
   Code is generated or hand-written *from* them, never the other way around.
@@ -105,11 +132,11 @@ These are **hard constraints**. Violating any of them is a stop-the-line event.
 
 3. **Never invoke an LLM inside the synchronous hot-path** (Interceptor →
    Cedar → Zen evaluation). LLM use is restricted to async workers
-   (Consolidator, conflict adjudicator).
+   (Consolidator, conflict adjudicator, distiller).
 
-4. **Never add files under `premium/`, `internal/`, `.kiro/`, or any path
-   that suggests premium or internal content.** Those live in other repos.
-   If a request seems to require it, stop and ask the human.
+4. **Never reach across to sibling repos.** If a request seems to require
+   reading or writing `../memgator-internal/` or `../memgator-premium/`,
+   stop and ask the human.
 
 5. **Never delete or rewrite an ADR.** Decisions are immutable. Supersede
    them with a new ADR that links the previous one.
@@ -124,19 +151,18 @@ These are **hard constraints**. Violating any of them is a stop-the-line event.
 
 | You need to know about... | Look at...                                            |
 | ------------------------- | ----------------------------------------------------- |
-| Why a decision was made   | `specs/architecture/adr/`                             |
+| Why a decision was made   | `specs/architecture/adr/` (or ask for internal ADRs)  |
 | Public API shape          | `specs/contracts/memgator-api.yaml`                   |
 | Event schemas             | `specs/contracts/memgator-events.async.yaml`          |
 | Memory record shape       | `specs/contracts/memory-schema.json`                  |
 | Authorization rules       | `specs/policies/cedar/`                               |
 | Scoring / lifecycle rules | `specs/policies/jdm/`                                 |
 | Domain model & glossary   | `rust/core/memgator/src/domain/` (rustdoc)            |
+| Architectural skill       | `../memgator-internal/skills/memgator-architect/`     |
 
-For deeper architectural skills, methodology (SOLID, GoF, evolutionary
-architecture, distributed patterns) and the CoALA-based domain model, see
-the `memgator-architect` skill in the `memgator-internal` repo. That skill
-is the authoritative source for *how to design* memgator; this CLAUDE.md
-is only the local map of *this* repo.
+The `memgator-architect` skill is the authoritative source for *how to
+design* memgator (methodology, fitness functions, anti-patterns). This
+CLAUDE.md is the local map of *this* repo. The two are complementary.
 
 ---
 
