@@ -1,0 +1,147 @@
+# =============================================================================
+# Dockerfile.dev — MemGator Core (Rust)
+# Hot-reload con watchexec (sucesor de cargo-watch, archivado en ene 2025)
+# Estrategia: multi-stage con stage "dev" separado del stage "prod"
+#
+# USO (desde compose.infra.yml):
+#   build:
+#     context: ./core/memgator
+#     dockerfile: Dockerfile.dev
+#     target: dev
+#
+# El código fuente NO se copia al build — se monta via bind mount en compose.
+# Esta imagen solo instala la toolchain y las dependencias compiladas.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Stage 1: base — toolchain + dependencias del sistema
+# Se reutiliza tanto en dev como en prod
+# -----------------------------------------------------------------------------
+FROM rust:1.95-bookworm AS base
+
+# Metadatos
+LABEL maintainer="MemGator Dev"
+LABEL description="MemGator Core — Rust development image with hot-reload"
+
+# Dependencias del sistema necesarias para compilar crates con bindings nativos:
+# - pkg-config, libssl-dev: para crates TLS (reqwest, rustls, etc.)
+# - protobuf-compiler: para tonic/gRPC (API gRPC de MemGator)
+# - libclang-dev: para crates con bindgen (e.g. algunas dependencias de qdrant-client)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    pkg-config \
+    libssl-dev \
+    protobuf-compiler \
+    libclang-dev \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Instalar watchexec-cli — sucesor oficial de cargo-watch (archivado ene 2025)
+# watchexec provee mejor manejo de señales, filtros y rendimiento en inotify
+# Stage base — instalar watchexec via cargo binstall
+RUN curl -L --proto '=https' --tlsv1.2 -sSf \
+    https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh \
+    | bash && \
+    cargo binstall --no-confirm watchexec-cli
+
+# Configurar cargo para usar el directorio de caché del volumen Docker
+# Esto evita redownload de crates en cada rebuild
+ENV CARGO_HOME=/cargo-cache
+ENV RUSTUP_HOME=/usr/local/rustup
+ENV PATH="${CARGO_HOME}/bin:${PATH}"
+
+# Crear directorio de caché de cargo (será sobreescrito por el volumen en dev)
+RUN mkdir -p ${CARGO_HOME}/registry ${CARGO_HOME}/git
+
+WORKDIR /app
+
+# -----------------------------------------------------------------------------
+# Stage 2: deps — pre-compilar SOLO dependencias (sin código fuente)
+# Técnica: Cargo.toml + dummy src/ para que cargo compile las deps y las cachee
+# En dev, el volumen del host sobreescribe /app/src — las deps quedan cacheadas
+# -----------------------------------------------------------------------------
+FROM base AS deps
+
+# Copiar solo los manifiestos (Cargo.toml y Cargo.lock)
+# El código fuente NO se copia aquí — viene del bind mount en runtime
+COPY Cargo.toml Cargo.loc[k] ./
+COPY core/memgator/Cargo.toml ./core/memgator/Cargo.toml
+COPY adapters/openclaw/Cargo.toml ./adapters/openclaw/Cargo.toml
+
+# Dummy sources para pre-compilar deps de todos los crates del workspace
+RUN mkdir -p core/memgator/src adapters/openclaw/src && \
+    echo 'fn main() {}' > core/memgator/src/main.rs && \
+    echo '' > adapters/openclaw/src/lib.rs
+
+# Pre-compilar dependencias en modo debug (para dev)
+# --mount=type=cache usa BuildKit para persistir el registry entre builds
+RUN --mount=type=cache,target=/cargo-cache/registry \
+    --mount=type=cache,target=/cargo-cache/git \
+    cargo build 2>&1 | tail -5 && \
+    echo "Dependencies pre-compiled successfully"
+
+# Eliminar el dummy src/ — el código real viene del bind mount
+RUN rm -rf src/
+
+# -----------------------------------------------------------------------------
+# Stage 3: dev — imagen final para desarrollo con hot-reload
+# El código fuente llega via bind mount (compose.infra.yml)
+# -----------------------------------------------------------------------------
+FROM deps AS dev
+
+# Variables de entorno para desarrollo
+ENV RUST_LOG=debug
+ENV RUST_BACKTRACE=1
+ENV MEMGATOR_ENV=development
+
+# Exponer puertos de MemGator
+# 7700: HTTP API (REST)
+# 7701: gRPC API
+EXPOSE 7700 7701
+
+# watchexec configurado para hot-reload:
+#
+# -w src              → observar solo el directorio src/ (evita ciclos con target/)
+# -w policies         → también observar cambios en políticas JDM/Cedar en runtime
+# -e rs,toml          → filtrar solo archivos .rs y .toml
+# --on-busy-update restart → si llega un cambio mientras compila, reiniciar al terminar
+# --stop-signal SIGTERM    → señal limpia para Tokio runtime
+# --stop-timeout 5         → dar 5s para shutdown graceful antes de SIGKILL
+# --clear                  → limpiar pantalla en cada rebuild
+# --print-events           → mostrar qué archivo disparó el rebuild (útil en dev)
+# -- cargo run             → comando a ejecutar tras detectar cambio
+#
+# NOTA: el target/ está en un volumen Docker nombrado (compose.infra.yml),
+# NO en el bind mount del código fuente. Esto garantiza que:
+# 1. Los artefactos compilados persisten entre reinicios del contenedor
+# 2. watchexec no entra en loop al detectar cambios en target/
+CMD ["watchexec", \
+     "--watch", "src", \
+     "--watch", "policies", \
+     "--exts", "rs,toml,json", \
+     "--on-busy-update", "restart", \
+     "--stop-signal", "SIGTERM", \
+     "--stop-timeout", "5", \
+     "--clear", \
+     "--print-events", \
+     "--", \
+     "cargo", "run"]
+
+# =============================================================================
+# NOTAS DE USO
+# =============================================================================
+# 1. Para rebuild manual (sin hot-reload):
+#    docker exec -it memgator cargo build
+#
+# 2. Para correr tests dentro del contenedor:
+#    docker exec -it memgator cargo test
+#
+# 3. Para entrar al contenedor con shell:
+#    docker exec -it memgator bash
+#
+# 4. Para ver logs de watchexec con más detalle:
+#    Modificar CMD: agregar "--log-file", "/tmp/watchexec.log"
+#
+# 5. Para compilación más rápida en CI o máquinas lentas, agregar sccache:
+#    RUN cargo install sccache
+#    ENV RUSTC_WRAPPER=sccache
+# =============================================================================

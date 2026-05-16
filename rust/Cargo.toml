@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = [
+    "core/memgator",
+    "adapters/openclaw",
+]
+
+# Dependencias compartidas entre todos los crates del workspace
+# Cada crate las referencia con: tokio = { workspace = true }
+[workspace.dependencies]
+tokio        = { version = "1", features = ["full"] }
+serde        = { version = "1", features = ["derive"] }
+serde_json   = "1"
+anyhow       = "1"
+thiserror    = "2"
+tracing      = "0.1"
+uuid         = { version = "1", features = ["v4", "serde"] }
+chrono       = { version = "0.4", features = ["serde"] }
+
+[workspace.metadata]
+# Metadatos opcionales del monorepo
+project = "memgator"

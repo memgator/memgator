@@ -1,0 +1,88 @@
+[package]
+name = "memgator"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+license = "MIT"
+repository = "https://github.com/romannl/memgator"
+description = "MemGator: memory governance and promotion layer for AI agents"
+
+[features]
+default = ["dev"]
+dev = []
+prod = []
+
+[dependencies]
+# Async runtime and web stack
+tokio = { version = "1", features = ["full"] }
+axum = "0.7"
+tower = "0.5"
+tower-http = { version = "0.6", features = ["trace", "cors", "compression-gzip"] }
+hyper = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+# Memory and search backends
+qdrant-client = "1"
+reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
+
+# Declarative governance / rules engines
+cedar-policy = "4"
+json-patch = "3"
+jsonschema = "0.29"
+
+# Observability
+opentelemetry = "0.27"
+opentelemetry-otlp = { version = "0.27", features = ["grpc-tonic"] }
+opentelemetry_sdk = "0.27"
+tracing-opentelemetry = "0.28"
+metrics = "0.24"
+metrics-exporter-prometheus = "0.16"
+
+# Configuration and filesystem
+config = "0.15"
+dotenvy = "0.15"
+dirs = "6"
+
+# AGT embedded crate: replace with the actual crate name/version from the official repo
+# The architecture assumes Agent OS, Agent Mesh and Agent SRE are in-process dependencies.
+agent-governance = { version = "0.1", package = "agent-governance", default-features = false, features = ["agent-os", "agent-mesh", "agent-sre"] }
+
+# Optional structured output / LLM contracts for async workers only
+schemars = "0.8"
+
+# Utility
+futures = "0.3"
+parking_lot = "0.12"
+
+[dev-dependencies]
+# Testing and local dev ergonomics
+tokio-test = "0.4"
+insta = "1"
+tempfile = "3"
+rstest = "0.23"
+mockall = "0.13"
+wiremock = "0.6"
+
+[build-dependencies]
+prost-build = "0.13"
+
+[profile.dev]
+opt-level = 0
+debug = true
+split-debuginfo = "unpacked"
+codegen-units = 256
+incremental = true
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
+opt-level = 3

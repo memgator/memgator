@@ -1,0 +1,26 @@
+name: CI — Fitness Functions & Tests
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+jobs:
+  fitness-functions:
+    name: Architectural Fitness Functions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Contract Compliance
+        run: echo "TODO: validar que /core/ no rompe /specs/contracts/"
+      - name: Isolation Check
+        run: echo "TODO: verificar que /core/ no importa /adapters/ ni /premium/"
+      - name: Spec Traceability
+        run: echo "TODO: verificar que REQ-XXX tienen tests asociados"
+
+  rust-tests:
+    name: Rust Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --manifest-path core/memgator/Cargo.toml

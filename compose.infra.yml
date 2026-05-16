@@ -1,0 +1,167 @@
+# compose.infra.yml
+# Red: memgator-net (interna) + shared-gateway (expuesta a agentes)
+# Levantar: docker compose -f compose.infra.yml up
+
+name: memgator-infra
+
+networks:
+  memgator-net:
+    internal: true          # Solo accesible entre servicios infra
+  shared-gateway:
+    name: shared-gateway    # Red compartida con compose.agents.yml
+    driver: bridge
+
+volumes:
+  qdrant-data:
+  otel-data:
+  gorules-policies:
+  memgator-build-cache:     # Caché de compilación Rust
+  cargo-cache:              # Crates registry
+
+services:
+
+  # ─────────────────────────────────────────────
+  # MemGator Core (Rust)
+  # En fase inicial: cargo watch para hot-reload
+  # ─────────────────────────────────────────────
+  memgator:
+    build:
+      context: ./rust
+      dockerfile: docker/Dockerfile.dev        # Usa watchexec + volumen montado
+      target: dev                              # apunta al stage "dev"
+      cache_from:
+        - type=local,src=.docker-cache
+    volumes:
+      - memgator-build-cache:/app/target       # volumen Docker (caché Rust)
+      - cargo-cache:/cargo-cache               # crates registry en volumen Docker
+      - ./core/memgator:/app                   # bind mount LOCAL al servidor ✓
+      - ./specs/policies:/app/policies:ro
+      - ./specs/contracts:/app/contracts:ro    # contratos como referencia
+    environment:
+      RUST_LOG: debug
+      MEMGATOR_ENV: development
+      QDRANT_URL: http://qdrant:6334
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    ports:
+      - "7700:7700"     # HTTP API (acceso desde host para desarrollo)
+      - "7701:7701"     # gRPC API
+    depends_on:
+      - qdrant
+#      qdrant:
+#        condition: service_healthy
+      - otel-collector
+    networks:
+      - memgator-net
+      - shared-gateway  # Expuesto a agentes
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────
+  # Qdrant — Vector DB (Rust nativo, SDK Rust)
+  # ─────────────────────────────────────────────
+  qdrant:
+    image: qdrant/qdrant
+    container_name: qdrant
+    volumes:
+      - qdrant-data:/qdrant/storage            # volumen nombrado, NO bind mount
+#      - ./dev-env/qdrant/config.yaml:/qdrant/config/production.yaml:ro
+    ports:
+      - "6333:6333"     # REST API (dashboard desde host)
+      - "6334:6334"     # gRPC (usado por SDK Rust)
+#    healthcheck:
+#      test: ["CMD", "curl", "-f", "http://localhost:6333/"]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 5
+    networks:
+      - memgator-net
+    restart: unless-stopped
+    expose:
+      - 6333
+      - 6334
+      - 6335
+
+  # ─────────────────────────────────────────────
+  # GoRules BRMS — UI visual para editar reglas JDM
+  # ZEN Engine se embebe en MemGator (no es un servicio)
+  # BRMS solo se usa para authoring de políticas
+  # ─────────────────────────────────────────────
+  gorules-brms:
+    image: 'gorules/brms'
+    volumes:
+      - gorules-policies:/app/data
+      - ./specs/policies/jdm:/app/data/rules   # Sync con repo git
+    ports:
+      - '9080:80'       # UI de edición de reglas (solo dev)
+    depends_on:
+      - pg-database
+    environment:
+      DB_HOST: pg-database
+      DB_PORT: 5432
+      DB_USER: my-user
+      DB_PASSWORD: my-password
+      DB_NAME: gorules_brms
+      DB_SSL_DISABLED: true
+      LICENSE_KEY: ${GORULES_LICENSE_KEY} # Obtain it from https://portal.gorules.io
+    networks:
+      - memgator-net
+      - shared-gateway
+    restart: unless-stopped
+
+  pg-database:
+    image: 'dhi.io/postgres:18-alpine3.23-dev'
+    container_name: pg-database
+    environment:
+      POSTGRES_USER: my-user
+      POSTGRES_PASSWORD: my-password
+      POSTGRES_DB: gorules_brms
+    ports:
+      - '5432:5432'
+    networks:
+      - memgator-net                      # ← despues verificar red
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U my-user -d gorules_brms"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────
+  # OpenTelemetry Collector
+  # ─────────────────────────────────────────────
+  otel-collector:
+    image: otel/opentelemetry-collector
+    container_name: otel-collector
+    volumes:
+        - otel-data:/data
+        - ./dev-env/otel/config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+        - 1888:1888 # pprof extension
+        - 8888:8888 # Prometheus metrics exposed by the Collector
+        - 8889:8889 # Prometheus exporter metrics
+        - 13133:13133 # health_check extension
+        - 4317:4317 # OTLP gRPC receiver
+        - 4318:4318 # OTLP http receiver
+        - 55679:55679 # zpages extension
+    networks:
+      - memgator-net
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────────
+  # Jaeger — Visualización de trazas (dev only)
+  # ─────────────────────────────────────────────
+  jaeger:
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.17.0
+    container_name: jaeger2
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"   # UI de trazas desde host
+      - "4317:4317"
+      - "4318:4318"
+      - "5778:5778"
+      - "9411:9411"
+#    volumes:
+#      - ./dev-env/jaeger/config.yaml:/jaeger/config.yaml
+    networks:
+      - memgator-net
+    restart: unless-stopped

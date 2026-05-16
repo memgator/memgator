@@ -1,0 +1,46 @@
+# compose.agents.yml
+# GESTIONA SOLO: agentes cliente que consumen APIs
+# openclaw-coder se gestiona con: sbx run (ver scripts/sandbox-coder.sh)
+# Levantar: docker compose -f compose.agents.yml up
+# Requiere que compose.infra.yml esté activo
+
+name: memgator-agents
+
+networks:
+  agents-net:
+    internal: true
+  shared-gateway:
+    external: true                       # Consume la red creada por compose.infra.yml
+
+volumes:
+  openclaw-client-config:
+  openclaw-client-workspace:
+
+services:
+
+  # ─────────────────────────────────────────────
+  # OpenClaw Client — Agente AI cliente de MemGator
+  # Rol: consumir APIs de MemGator para pruebas
+  # Sin acceso a Docker host — no necesita sandbox
+  # ─────────────────────────────────────────────
+  openclaw-client:
+    image: cloudlookup/openclaw:latest
+    container_name: openclaw-client
+    environment:
+      OPENCLAW_GATEWAY_TOKEN: "${OPENCLAW_CLIENT_TOKEN}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY}"
+      OPENCLAW_AGENT_ROLE: ai-client
+      OPENCLAW_PROFILE: memgator-client  # Apunta al MemGator core vía shared-gateway
+      MEMGATOR_API_URL: http://memgator:7700
+      MEMGATOR_GRPC_URL: memgator:7701
+    ports:
+      - "18789:18789"                    # UI Cliente
+      - "18790:18790"
+    volumes:
+      - openclaw-client-config:/home/node/.openclaw
+      - ./dev-env/fixtures:/fixtures:ro
+    networks:
+      - agents-net
+      - shared-gateway                   # Acceso a MemGator
+    restart: unless-stopped
+

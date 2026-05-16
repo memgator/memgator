@@ -1,0 +1,40 @@
+# .dockerignore — para Dockerfile.dev de MemGator
+# Evita que el contexto de build incluya artefactos pesados innecesarios
+
+# Artefactos de compilación (el target/ viene del volumen Docker, no del build)
+target/
+
+# Control de versiones
+.git/
+.gitignore
+
+# Kiro y specs (no necesarios en la imagen)
+.kiro/
+specs/
+
+# Dev environment y agentes
+dev-env/
+adapters/
+premium/
+tests/
+
+# Archivos de entorno
+.env
+.env.*
+!.env.example
+
+# Docker
+Dockerfile*
+docker-compose*
+compose*.yml
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# IDE
+.idea/
+.vscode/
+*.code-workspace

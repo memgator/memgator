@@ -1,0 +1,14 @@
+# CODEOWNERS — Protección de ramas críticas
+# Solo revisión humana para contratos y specs de producto
+/specs/contracts/          @tu-usuario
+/specs/product/            @tu-usuario
+/specs/architecture/       @tu-usuario
+/premium/                  @tu-usuario
+
+# Core y adapters: pueden recibir PRs de agentes (Claude Code, OpenClaw Coder)
+# pero deben pasar fitness functions en CI
+/core/                     @tu-usuario
+/adapters/                 @tu-usuario
+
+# Dev environment: cualquier colaborador
+/dev-env/                  @tu-usuario

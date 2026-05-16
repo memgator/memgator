@@ -1,0 +1,19 @@
+[package]
+name        = "memgator-adapter-openclaw"
+version     = "0.1.0"
+edition     = "2021"
+
+[dependencies]
+# Hereda dependencias comunes del workspace
+tokio      = { workspace = true }
+serde      = { workspace = true }
+serde_json = { workspace = true }
+anyhow     = { workspace = true }
+thiserror  = { workspace = true }
+tracing    = { workspace = true }
+
+# Depende del crate core — solo de sus traits/abstracciones, nunca del impl
+memgator   = { path = "../../core/memgator" }
+
+# Cliente HTTP para comunicarse con el servicio OpenClaw
+request = { version = "0.12", features = ["json", "rustls-tls"] }
