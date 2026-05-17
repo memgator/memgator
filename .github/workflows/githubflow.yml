@@ -12,7 +12,7 @@ jobs:
       - name: Check branch naming convention
         run: |
           BRANCH="${{ github.head_ref }}"
-          if [[ ! "$BRANCH" =~ ^(feat|fix|chore|spec|docs|refactor)/[a-z0-9-]+$ ]]; then
-            echo "Branch '$BRANCH' no sigue la convención: feat|fix|chore|spec|docs|refactor/<descripcion>"
+          if [[ ! "$BRANCH" =~ ^(feat|fix|chore|spec|docs|refactor|ai)/[a-z0-9-]+$ ]]; then
+            echo "Branch '$BRANCH' no sigue la convención: feat|fix|chore|spec|docs|refactor|ai/<descripcion>"
             exit 1
           fi

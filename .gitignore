@@ -1,23 +1,64 @@
+# ============================================================
 # Rust
-/target/
+# ============================================================
+/rust/target/
+**/target/
 **/*.rs.bk
-Cargo.lock
+Cargo.lock.bak
 
-# Env
-.env
+# Cargo: keep Cargo.lock for binary crates, ignore for library crates.
+# Memgator is primarily a library; uncomment if downstream concerns change.
+# Cargo.lock
 
-# Docker
-.docker-cache/
+# ============================================================
+# Editors / IDEs
+# ============================================================
+.vscode/
+.idea/
+*.iml
+*.swp
+*.swo
+*~
 
+# Cursor / Claude Code workspace state
+.cursor/
+.claude/cache/
+
+# ============================================================
 # OS
+# ============================================================
 .DS_Store
 Thumbs.db
 
-# IDE
-.idea/
-.vscode/settings.json
+# ============================================================
+# Docker / dev-env runtime artifacts
+# ============================================================
+.docker-cache/
+dev-env/qdrant/storage/
+dev-env/otel/logs/
+**/*.log
 
-# Not ready
-/specs/product/
-/specs/backlog/
+# ============================================================
+# Secrets / local config
+# ============================================================
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+!**/fixtures/**/*.key   # keys inside test fixtures are intentional
 
+# ============================================================
+# Sibling-repo bleed protection
+# ============================================================
+# These should never be in this repo. If they appear, something went wrong.
+/premium/
+/internal/
+.kiro/
+
+# ============================================================
+# AI-agent scratch
+# ============================================================
+.claude/skills/        # skills are copied per-session, not versioned here
+.openclaw/
+*.scratch.md

@@ -1,26 +1,101 @@
-name: CI — Fitness Functions & Tests
+name: CI
 
 on:
   pull_request:
-    branches: [develop, main]
+    branches: [main]
+  push:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+# Cancel in-progress runs for the same PR / branch
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  fitness-functions:
-    name: Architectural Fitness Functions
+  ci:
+    # This job name ("ci") must match the required status check
+    # configured in branch protection. If you rename it, update
+    # the protection rule via setup-github.sh or the GitHub UI.
+    name: ci
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Contract Compliance
-        run: echo "TODO: validar que /core/ no rompe /specs/contracts/"
-      - name: Isolation Check
-        run: echo "TODO: verificar que /core/ no importa /adapters/ ni /premium/"
-      - name: Spec Traceability
-        run: echo "TODO: verificar que REQ-XXX tienen tests asociados"
 
-  rust-tests:
-    name: Rust Tests
-    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --manifest-path core/memgator/Cargo.toml
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache cargo registry + build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+
+      # ── Quality gates ─────────────────────────────────────
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Build
+        run: cargo build --workspace
+
+      - name: Unit + integration tests
+        run: cargo test --workspace
+
+      # ── Fitness functions ──────────────────────────────────
+      # Uncomment each as the corresponding test is implemented.
+      # Fitness functions live in tests/fitness/ and are compiled
+      # as part of the workspace test suite above. These explicit
+      # steps exist for visibility in the CI summary.
+
+      # - name: "Fitness: no vendor SDK in domain"
+      #   run: cargo test --test no_vendor_in_domain
+
+      # - name: "Fitness: no LLM on hot-path"
+      #   run: cargo test --test no_llm_on_hotpath
+
+      # - name: "Fitness: no supervisor import in core"
+      #   run: cargo test --test no_supervisor_in_core
+
+      # - name: "Fitness: audit coverage"
+      #   run: cargo test --test audit_coverage
+
+      # - name: "Fitness: hot-path latency p95 < 0.8ms"
+      #   run: cargo test --test hot_path_latency -- --ignored
+      #   # --ignored because latency tests are expensive and
+      #   # only meaningful on consistent hardware. Run on
+      #   # dedicated CI runners when available.
+
+  # --- Perplexity version ----
+  # fitness-functions:
+    # name: Architectural Fitness Functions
+    # runs-on: ubuntu-latest
+    # steps:
+      # - uses: actions/checkout@v4
+      # - name: Contract Compliance
+        # run: echo "TODO: validar que /core/ no rompe /specs/contracts/"
+      # - name: Isolation Check
+        # run: echo "TODO: verificar que /core/ no importa /adapters/ ni /premium/"
+      # - name: Spec Traceability
+        # run: echo "TODO: verificar que REQ-XXX tienen tests asociados"
+
+  # rust-tests:
+    # name: Rust Tests
+    # runs-on: ubuntu-latest
+    # steps:
+      # - uses: actions/checkout@v4
+      # - uses: dtolnay/rust-toolchain@stable
+      # - run: cargo test --manifest-path core/memgator/Cargo.toml

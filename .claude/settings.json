@@ -1,0 +1,7 @@
+{
+  "$schema": "https://raw.githubusercontent.com/anthropics/claude-code/main/settings-schema.json",
+  "attribution": {
+    "commit": "AI-assisted\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
+    "pr": "AI-assisted PR — generated with Claude Code"
+  }
+}
