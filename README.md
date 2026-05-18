@@ -19,3 +19,4 @@ docker compose -f compose.agents.yml up -d
 
 ## Spec Workflow (Kiro)
 Ver `.kiro/specs/` — cada feature tiene `requirements.md`, `design.md`, `tasks.md`
+# test
